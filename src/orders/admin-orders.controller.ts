@@ -66,7 +66,7 @@ export class AdminOrdersController {
     const bounds = monthBounds(month);
     const createdInMonth = bounds ? { gte: bounds.start, lt: bounds.end } : undefined;
     const where = this.whereFor(createdInMonth, query.q);
-    const [total, items, booked, settlements, sold, installmentAccounts] = await this.prisma.$transaction([
+    const [total, items, booked, settlements, sold, installmentAccounts, forSaleStock] = await this.prisma.$transaction([
       this.prisma.order.count({ where }),
       this.prisma.order.findMany({
         where,
@@ -120,6 +120,10 @@ export class AdminOrdersController {
         where: { status: 'RESERVED' },
         select: { price: true, contributed: true },
       }),
+      this.prisma.account.findMany({
+        where: { status: 'AVAILABLE', consignment: false },
+        select: { cost: true },
+      }),
     ]);
     let revenue = 0;
     let received = 0;
@@ -148,6 +152,7 @@ export class AdminOrdersController {
       const paid = Math.min(Math.max(account.contributed, 0), account.price);
       return sum + (account.price - paid);
     }, 0);
+    const inventoryCost = forSaleStock.reduce((sum, account) => sum + account.cost, 0);
     return {
       month,
       mailConfigured: this.mail.configured,
@@ -183,7 +188,7 @@ export class AdminOrdersController {
       stats: {
         revenue,
         soldAccounts: sold.length,
-        installmentAccounts: installmentAccounts.length,
+        inventoryCost,
         remainingInstallment,
         received,
         profit,
