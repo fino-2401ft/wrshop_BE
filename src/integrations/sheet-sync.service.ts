@@ -50,7 +50,16 @@ export class SheetSyncService {
       }
     }
 
-    return { items: [...byUser.values()] };
+    // Trang thai theo ma acc (tab "Discord" to mau theo cot Ma): AVAILABLE | RESERVED | SOLD | HIDDEN
+    const accounts = await this.prisma.account.findMany({
+      select: { publicCode: true, status: true },
+      orderBy: { publicCode: 'asc' },
+    });
+
+    return {
+      items: [...byUser.values()],
+      accounts: accounts.map((a) => ({ code: a.publicCode, status: a.status })),
+    };
   }
 
   /** Debounced notify so burst updates only hit Apps Script once. */
