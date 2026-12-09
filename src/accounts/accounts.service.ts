@@ -257,6 +257,7 @@ export class AccountsService {
         key: image.key,
         sortOrder: image.sortOrder,
         isCover: image.isCover,
+        showOnDiscord: image.showOnDiscord,
       })),
     };
   }
@@ -281,6 +282,7 @@ export class AccountsService {
         profit: this.profitAmount(dto.profit ?? dto.price - (dto.cost ?? 0)),
         consignment: dto.consignment ?? false,
         isHot: dto.isHot ?? false,
+        discordReadyAt: new Date(),
         ...this.dueData(null, dto.status ?? 'AVAILABLE', dto.dueAt),
       },
     });
@@ -335,6 +337,7 @@ export class AccountsService {
     const nextStatus = dto.status ?? current?.status ?? 'AVAILABLE';
     if (nextStatus === 'RESERVED') Object.assign(data, this.dueData(current ?? null, nextStatus, dto.dueAt));
     if (dto.specs) data.specs = cleanSpecs(dto.specs);
+    data.discordReadyAt = new Date();
     try {
       await this.prisma.account.update({ where: { id }, data });
     } catch (error) {
@@ -415,6 +418,7 @@ export class AccountsService {
         },
       });
       await Promise.all(previous.map((image) => this.deleteStoredImage(image)));
+      await this.bumpDiscordReady(id);
       return this.getAdmin(id);
     }
 
@@ -442,6 +446,7 @@ export class AccountsService {
       });
       sort += 1;
     }
+    await this.bumpDiscordReady(id);
     return this.getAdmin(id);
   }
 
@@ -464,11 +469,28 @@ export class AccountsService {
     return this.getAdmin(id);
   }
 
+  async setImageDiscord(accountId: string, imageId: string, show: boolean) {
+    const image = await this.prisma.accountImage.findFirst({ where: { id: imageId, accountId } });
+    if (!image) throw new NotFoundException('Không tìm thấy ảnh');
+    await this.prisma.accountImage.update({ where: { id: imageId }, data: { showOnDiscord: show } });
+    await this.bumpDiscordReady(accountId);
+    return this.getAdmin(accountId);
+  }
+
   async removeImage(accountId: string, imageId: string) {
     const image = await this.prisma.accountImage.findFirst({ where: { id: imageId, accountId } });
     if (!image) throw new NotFoundException('Không tìm thấy ảnh');
     await this.deleteStoredImage(image);
     return this.getAdmin(accountId);
+  }
+
+  /** Đang upload/đổi ảnh ngay sau khi lưu → lùi mốc đăng Discord để bot chờ đủ ảnh.
+   *  Không đụng acc chưa từng được lưu (null, vd acc "thu lại"). */
+  private async bumpDiscordReady(id: string) {
+    await this.prisma.account.updateMany({
+      where: { id, discordReadyAt: { not: null } },
+      data: { discordReadyAt: new Date() },
+    });
   }
 
   private async ensure(id: string) {
@@ -666,6 +688,7 @@ export class AccountsService {
       isHot: account.isHot,
       coverUrl: this.storage.publicUrl(cover?.url ?? null),
       createdAt: account.createdAt,
+      discordReadyAt: account.discordReadyAt,
     };
   }
 
@@ -681,6 +704,8 @@ export class AccountsService {
         url: this.storage.publicUrl(image.url) ?? image.url,
         sortOrder: image.sortOrder,
         isCover: image.isCover,
+        // Bot Discord chỉ đăng ảnh có showOnDiscord = true
+        showOnDiscord: image.showOnDiscord,
       })),
     };
   }

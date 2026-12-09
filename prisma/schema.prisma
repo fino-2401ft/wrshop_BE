@@ -62,7 +62,10 @@ model Account {
   heldUntil      DateTime?
   reminded3dAt   DateTime?
   remindedDueAt  DateTime?
-  images         AccountImage[]
+  /// Lần admin bấm lưu acc gần nhất; bot Discord đăng acc sau mốc này 10 giây.
+  /// Acc "thu lại" từ đơn góp được tạo với giá trị null → chưa đăng cho tới khi admin lưu.
+  discordReadyAt DateTime?
+  images        AccountImage[]
   orders       Order[]
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
@@ -79,6 +82,8 @@ model AccountImage {
   url       String
   sortOrder Int
   isCover   Boolean  @default(false)
+  // Ảnh có hiện trên tin bán acc của bot Discord không (checkbox ở trang sửa acc)
+  showOnDiscord Boolean @default(true)
   createdAt DateTime @default(now())
 
   @@index([accountId, sortOrder])

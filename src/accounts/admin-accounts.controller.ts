@@ -16,7 +16,7 @@ import { FilesInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AccountsService } from './accounts.service';
-import { AdminListQuery, CreateAccountDto, ReorderImagesDto, UpdateAccountDto } from './dto';
+import { AdminListQuery, CreateAccountDto, ImageDiscordDto, ReorderImagesDto, UpdateAccountDto } from './dto';
 
 @Controller('api/admin/accounts')
 @UseGuards(JwtAuthGuard)
@@ -69,6 +69,16 @@ export class AdminAccountsController {
   @Patch(':id/images/order')
   reorder(@Param('id') id: string, @Body() dto: ReorderImagesDto) {
     return this.accounts.reorderImages(id, dto.ids);
+  }
+
+  /** Bật/tắt hiện ảnh trên tin bán acc của bot Discord. */
+  @Patch(':id/images/:imageId/discord')
+  setImageDiscord(
+    @Param('id') id: string,
+    @Param('imageId') imageId: string,
+    @Body() dto: ImageDiscordDto,
+  ) {
+    return this.accounts.setImageDiscord(id, imageId, dto.show);
   }
 
   @Delete(':id/images/:imageId')

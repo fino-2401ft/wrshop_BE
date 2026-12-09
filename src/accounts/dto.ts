@@ -298,6 +298,11 @@ export class ReorderImagesDto {
   ids!: string[];
 }
 
+export class ImageDiscordDto {
+  @IsBoolean()
+  show!: boolean;
+}
+
 export function cleanSpecs(input?: SpecsDto): Prisma.InputJsonObject {
   const pick = (value?: string) => (typeof value === 'string' ? value.trim() : '');
   return {
