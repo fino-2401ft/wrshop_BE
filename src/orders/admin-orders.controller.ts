@@ -14,6 +14,7 @@ import { Type } from 'class-transformer';
 import { IsInt, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { daysUntil } from '../common/vn-date';
+import { SheetSyncService } from '../integrations/sheet-sync.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { InstallmentReminderService } from './installment-reminder.service';
 import { MailService } from './mail.service';
@@ -52,6 +53,7 @@ export class AdminOrdersController {
     private readonly prisma: PrismaService,
     private readonly reminders: InstallmentReminderService,
     private readonly mail: MailService,
+    private readonly sheetSync: SheetSyncService,
   ) {}
 
   @Get()
@@ -229,6 +231,7 @@ export class AdminOrdersController {
         },
       }),
     ]);
+    this.sheetSync.scheduleNotify(`order-settle-${order.code}`);
     return { ok: true };
   }
 
@@ -253,6 +256,7 @@ export class AdminOrdersController {
         where: { id: source.id },
         data: { status: 'HIDDEN' },
       });
+      this.sheetSync.scheduleNotify(`order-reclaim-${order.code}`);
     } else {
       await this.prisma.order.update({ where: { id: order.id }, data: { reclaimed: true } });
     }

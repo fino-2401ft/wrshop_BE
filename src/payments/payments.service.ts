@@ -12,6 +12,7 @@ import { ConfigService } from '@nestjs/config';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { createHash, randomInt, timingSafeEqual } from 'crypto';
+import { SheetSyncService } from '../integrations/sheet-sync.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../orders/mail.service';
 
@@ -47,6 +48,7 @@ export class PaymentsService implements OnModuleInit {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly mail: MailService,
+    private readonly sheetSync: SheetSyncService,
   ) {}
 
   onModuleInit() {
@@ -150,7 +152,10 @@ export class PaymentsService implements OnModuleInit {
       const match = await this.findSepayPayment(order.code, order.amount);
       if (!match) return null;
       const fulfilled = await this.markPaid(order, match);
-      if (fulfilled) await this.notifyOwnerSold(fulfilled);
+      if (fulfilled) {
+        await this.notifyOwnerSold(fulfilled);
+        this.sheetSync.scheduleNotify(`payment-paid-${fulfilled.code}`);
+      }
       const fresh = await this.prisma.order.findUnique({ where: { id: order.id }, include: { account: true } });
       if (!fresh) return null;
       if (fresh.status === 'PAID') return this.deliver(fulfilled ?? fresh);
@@ -186,6 +191,7 @@ export class PaymentsService implements OnModuleInit {
     if (fulfilled) {
       await this.sendCredentials(fulfilled);
       await this.notifyOwnerSold(fulfilled);
+      this.sheetSync.scheduleNotify(`payment-webhook-${fulfilled.code}`);
     }
     return { success: true };
   }

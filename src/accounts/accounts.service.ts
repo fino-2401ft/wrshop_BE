@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { AccountImage, AccountStatus, Prisma } from '@prisma/client';
 import { addDays, parseDueDate, vnDateKey } from '../common/vn-date';
+import { SheetSyncService } from '../integrations/sheet-sync.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import {
@@ -27,6 +28,7 @@ export class AccountsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly sheetSync: SheetSyncService,
   ) {}
 
   async home() {
@@ -283,6 +285,9 @@ export class AccountsService {
       },
     });
     await this.syncSaleOrder(account.id);
+    if (account.status === 'SOLD' || account.status === 'RESERVED') {
+      this.sheetSync.scheduleNotify(`account-create-${account.status}`);
+    }
     return this.getAdmin(account.id);
   }
 
@@ -340,6 +345,17 @@ export class AccountsService {
     }
     if (data.publicCode !== undefined) await this.bumpPublicCodeSequence();
     await this.syncSaleOrder(id);
+    const prev = current?.status;
+    if (
+      dto.status &&
+      dto.status !== prev &&
+      (dto.status === 'SOLD' ||
+        dto.status === 'RESERVED' ||
+        prev === 'SOLD' ||
+        prev === 'RESERVED')
+    ) {
+      this.sheetSync.scheduleNotify(`account-update-${dto.status}`);
+    }
     return this.getAdmin(id);
   }
 
@@ -361,11 +377,17 @@ export class AccountsService {
         where: { id },
         data: { status: 'HIDDEN', heldUntil: null },
       });
+      if (account.status === 'SOLD' || account.status === 'RESERVED') {
+        this.sheetSync.scheduleNotify(`account-hide-${account.publicCode}`);
+      }
       return { ok: true, hidden: true };
     }
 
     await this.prisma.account.delete({ where: { id } });
     await Promise.all(account.images.map((image) => this.removeStoredFile(image.key)));
+    if (account.status === 'SOLD' || account.status === 'RESERVED') {
+      this.sheetSync.scheduleNotify(`account-delete-${account.publicCode}`);
+    }
     return { ok: true, hidden: false };
   }
 

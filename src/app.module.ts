@@ -7,6 +7,7 @@ import { AuthModule } from './auth/auth.module';
 import { AccountsModule } from './accounts/accounts.module';
 import { OrdersModule } from './orders/orders.module';
 import { PaymentsModule } from './payments/payments.module';
+import { IntegrationsModule } from './integrations/integrations.module';
 import { BootstrapService } from './bootstrap/bootstrap.service';
 
 @Module({
@@ -19,7 +20,9 @@ import { BootstrapService } from './bootstrap/bootstrap.service';
     AccountsModule,
     OrdersModule,
     PaymentsModule,
+    IntegrationsModule,
   ],
   providers: [BootstrapService],
 })
 export class AppModule {}
+
