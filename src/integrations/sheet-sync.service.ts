@@ -51,14 +51,41 @@ export class SheetSyncService {
     }
 
     // Trang thai theo ma acc (tab "Discord" to mau theo cot Ma): AVAILABLE | RESERVED | SOLD | HIDDEN
+    // + nguoi mua / ngay gop / han gop cho acc da ban, dang gop (dien cot F-H tab "Discord")
     const accounts = await this.prisma.account.findMany({
-      select: { publicCode: true, status: true },
+      select: {
+        publicCode: true,
+        status: true,
+        buyerName: true,
+        buyerPhone: true,
+        dueAt: true,
+        orders: {
+          where: { status: { in: ['INSTALLMENT', 'PAID'] } },
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { status: true, buyerName: true, phone: true, paidAt: true, createdAt: true },
+        },
+      },
       orderBy: { publicCode: 'asc' },
     });
 
     return {
       items: [...byUser.values()],
-      accounts: accounts.map((a) => ({ code: a.publicCode, status: a.status })),
+      accounts: accounts.map((a) => {
+        const row: Record<string, unknown> = { code: a.publicCode, status: a.status };
+        if (a.status === 'SOLD' || a.status === 'RESERVED') {
+          const order = a.orders[0];
+          const name = a.buyerName.trim() || order?.buyerName.trim() || '';
+          const phone = a.buyerPhone.trim() || order?.phone.trim() || '';
+          row.buyer = [name, phone].filter(Boolean).join(' - ');
+          if (a.status === 'RESERVED') {
+            row.installmentAt =
+              order?.status === 'INSTALLMENT' ? (order.paidAt ?? order.createdAt) : null;
+            row.dueAt = a.dueAt;
+          }
+        }
+        return row;
+      }),
     };
   }
 
