@@ -58,6 +58,8 @@ model Account {
   profit         Int            @default(0)
   consignment    Boolean        @default(false)
   isHot          Boolean        @default(false)
+  /// Hỗ trợ góp (hiện dòng góp trên Discord). Null = acc cũ, theo giá > 1.000.000.
+  supportsInstallment Boolean?
   dueAt          DateTime?
   heldUntil      DateTime?
   reminded3dAt   DateTime?
@@ -105,6 +107,8 @@ model Order {
   expiresAt         DateTime
   paidAt            DateTime?
   credentialsSentAt DateTime?
+  /// Thời điểm (giờ server) khách tích đồng ý xử lý dữ liệu cá nhân khi tạo đơn. Null = đơn cũ trước khi có ô đồng ý.
+  consentAt         DateTime?
   createdAt         DateTime    @default(now())
 
   @@index([status, createdAt])

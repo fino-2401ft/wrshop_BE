@@ -9,7 +9,8 @@ export class PaymentsController {
 
   @Post('checkout')
   checkout(@Body() dto: CheckoutDto) {
-    return this.payments.checkout(dto.publicCode, dto.buyerName, dto.phone, dto.email);
+    // Chỉ ghi nhận "có đồng ý"; thời điểm lưu theo giờ server, không tin giờ client gửi lên.
+    return this.payments.checkout(dto.publicCode, dto.buyerName, dto.phone, dto.email, Boolean(dto.consentAt));
   }
 
   @Post('sepay/webhook')

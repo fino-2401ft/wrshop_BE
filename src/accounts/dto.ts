@@ -121,6 +121,10 @@ export class CreateAccountDto {
   isHot?: boolean;
 
   @IsOptional()
+  @IsBoolean()
+  supportsInstallment?: boolean;
+
+  @IsOptional()
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   dueAt?: string;
@@ -209,6 +213,10 @@ export class UpdateAccountDto {
   @IsOptional()
   @IsBoolean()
   isHot?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  supportsInstallment?: boolean;
 
   @IsOptional()
   @IsString()

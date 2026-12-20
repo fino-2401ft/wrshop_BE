@@ -283,6 +283,7 @@ export class AccountsService {
         consignment: dto.consignment ?? false,
         isHot: dto.isHot ?? false,
         discordReadyAt: new Date(),
+        supportsInstallment: dto.supportsInstallment ?? null,
         ...this.dueData(null, dto.status ?? 'AVAILABLE', dto.dueAt),
       },
     });
@@ -334,6 +335,7 @@ export class AccountsService {
     if (dto.profit !== undefined) data.profit = this.profitAmount(dto.profit);
     if (dto.consignment !== undefined) data.consignment = dto.consignment;
     if (dto.isHot !== undefined) data.isHot = dto.isHot;
+    if (dto.supportsInstallment !== undefined) data.supportsInstallment = dto.supportsInstallment;
     const nextStatus = dto.status ?? current?.status ?? 'AVAILABLE';
     if (nextStatus === 'RESERVED') Object.assign(data, this.dueData(current ?? null, nextStatus, dto.dueAt));
     if (dto.specs) data.specs = cleanSpecs(dto.specs);
@@ -686,6 +688,7 @@ export class AccountsService {
       specs: account.specs,
       status: account.status as AccountStatus,
       isHot: account.isHot,
+      supportsInstallment: supportsInstallment(account),
       coverUrl: this.storage.publicUrl(cover?.url ?? null),
       createdAt: account.createdAt,
       discordReadyAt: account.discordReadyAt,
@@ -709,6 +712,11 @@ export class AccountsService {
       })),
     };
   }
+}
+
+/** Acc cũ (null) giữ luật cũ: giá trên 1 triệu thì hỗ trợ góp. */
+export function supportsInstallment(account: { supportsInstallment: boolean | null; price: number }) {
+  return account.supportsInstallment ?? account.price > 1_000_000;
 }
 
 function slugify(value: string) {

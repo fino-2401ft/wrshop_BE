@@ -93,7 +93,7 @@ export class PaymentsService implements OnModuleInit {
     }
   }
 
-  async checkout(publicCode: number, rawName: string, rawPhone: string, rawEmail: string) {
+  async checkout(publicCode: number, rawName: string, rawPhone: string, rawEmail: string, consented = false) {
     this.bankConfig();
     const buyerName = rawName.trim().replace(/\s+/g, ' ');
     const phone = normalizePhone(rawPhone);
@@ -110,7 +110,9 @@ export class PaymentsService implements OnModuleInit {
     if (account.price <= 0) throw new BadRequestException('Acc chưa có giá');
 
     const expiresAt = new Date(Date.now() + HOLD_MS);
-    const order = await this.createOrder(account.id, buyerName, phone, email, account.price, expiresAt);
+    // Ghi giờ server (không tin giờ client) lúc khách tích đồng ý xử lý DLCN.
+    const consentAt = consented ? new Date() : null;
+    const order = await this.createOrder(account.id, buyerName, phone, email, account.price, expiresAt, consentAt);
     return this.toView({ ...order, account });
   }
 
@@ -320,6 +322,7 @@ export class PaymentsService implements OnModuleInit {
     email: string,
     amount: number,
     expiresAt: Date,
+    consentAt: Date | null,
   ) {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       try {
@@ -333,6 +336,7 @@ export class PaymentsService implements OnModuleInit {
             amount,
             status: 'PENDING',
             expiresAt,
+            consentAt,
           },
         });
       } catch (error) {

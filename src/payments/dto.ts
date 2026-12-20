@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsEmail, IsInt, Matches, MaxLength, Min, MinLength } from 'class-validator';
+import { IsEmail, IsInt, IsISO8601, IsOptional, Matches, MaxLength, Min, MinLength } from 'class-validator';
 
 export class CheckoutDto {
   @Type(() => Number)
@@ -25,4 +25,9 @@ export class CheckoutDto {
   @IsEmail({}, { message: 'Email không hợp lệ' })
   @MaxLength(120, { message: 'Email không hợp lệ' })
   email!: string;
+
+  /** Thời điểm khách đồng ý xử lý DLCN trên form checkout (ISO 8601). */
+  @IsOptional()
+  @IsISO8601()
+  consentAt?: string;
 }
