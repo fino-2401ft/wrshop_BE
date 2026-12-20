@@ -1,8 +1,11 @@
 name: Deploy
 
+# Chay tren runner self-hosted dat ngay tren VPS (label: furywr).
+# Stack production: /home/dev/furywr/docker-compose.yml, build backend tu /home/dev/wrshop_BE.
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: deploy-wrshop-be
@@ -10,17 +13,52 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: [self-hosted, wrshop-be]
+    runs-on: [self-hosted, furywr]
     timeout-minutes: 30
     steps:
-      - name: Build and restart backend
+      - name: Pull code
         run: |
           set -euo pipefail
           cd /home/dev/wrshop_BE
           git fetch origin main
-          git reset --hard origin/main
-          npm ci
-          npm run db:push
-          npm run build
-          sudo /usr/bin/systemctl restart wrshop-be
-          sudo /usr/bin/systemctl is-active --quiet wrshop-be
+          # Chi fast-forward: neu VPS co commit/sua tay khac main thi dung lai, khong ghi de.
+          git merge --ff-only origin/main
+          git log --oneline -1
+
+      - name: Backup database
+        run: |
+          set -euo pipefail
+          mkdir -p /home/dev/backups
+          file="/home/dev/backups/auto-$(date +%Y%m%d-%H%M%S).sql.gz"
+          docker exec furywr-db-1 pg_dump -U wrshop wrshop | gzip > "$file"
+          test -s "$file"
+          ls -1t /home/dev/backups/auto-*.sql.gz | tail -n +15 | xargs -r rm --
+          ls -lh "$file"
+
+      - name: Build, migrate, restart
+        run: |
+          set -euo pipefail
+          cd /home/dev/furywr
+          # Khoa chung voi deploy frontend de 2 repo khong build/up cung luc.
+          exec 9>/tmp/furywr-deploy.lock
+          flock 9
+          docker compose build backend
+          # Them cot moi truoc khi container moi chay. Khong co --accept-data-loss:
+          # thay doi lam mat du lieu se lam job fail, backend cu van chay.
+          docker compose run --rm --no-deps backend npx prisma db push --skip-generate
+          docker compose up -d backend
+
+      - name: Health check
+        run: |
+          set -euo pipefail
+          cd /home/dev/furywr
+          # Goi API tu trong container (khong phu thuoc cong 3000 co map ra host hay khong).
+          for i in $(seq 1 30); do
+            if docker compose exec -T backend node -e "fetch('http://127.0.0.1:3000/api/accounts/home').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"; then
+              echo "Backend OK"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs backend --tail 50
+          exit 1
