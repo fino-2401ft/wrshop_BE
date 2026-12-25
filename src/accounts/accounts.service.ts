@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AccountImage, AccountStatus, Prisma } from '@prisma/client';
 import { addDays, parseDueDate, vnDateKey } from '../common/vn-date';
 import { SheetSyncService } from '../integrations/sheet-sync.service';
@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import {
   AdminListQuery,
+  BotStatusDto,
   CreateAccountDto,
   ListAccountsQuery,
   UpdateAccountDto,
@@ -362,6 +363,49 @@ export class AccountsService {
       this.sheetSync.scheduleNotify(`account-update-${dto.status}`);
     }
     return this.getAdmin(id);
+  }
+
+  /** Bot đánh dấu acc đã bán / đang góp. Đi qua update() nên đơn hàng và Google Sheet đồng bộ như sửa trên web. */
+  async setStatusFromBot(publicCode: number, dto: BotStatusDto) {
+    const account = await this.prisma.account.findUnique({
+      where: { publicCode },
+      select: { id: true, status: true, price: true, contributed: true },
+    });
+    if (!account) throw new NotFoundException('Không tìm thấy acc');
+    if (account.status === 'SOLD') throw new ConflictException('Acc đã bán trước đó, muốn sửa hãy vào web');
+    if (account.status === 'HIDDEN') throw new ConflictException('Acc đang ẩn trên web');
+    const settling = account.status === 'RESERVED';
+
+    if (dto.status === 'RESERVED') {
+      if (settling) throw new ConflictException('Acc đang góp rồi, muốn sửa hãy vào web');
+      if (dto.contributed === undefined) throw new BadRequestException('Thiếu số tiền góp trước');
+      await this.update(account.id, {
+        status: 'RESERVED',
+        buyerName: dto.buyerName,
+        contributed: dto.contributed,
+        dueAt: vnDateKey(addDays(new Date(), dto.days ?? 30)),
+      });
+    } else {
+      await this.update(account.id, {
+        status: 'SOLD',
+        buyerName: dto.buyerName,
+        ...(settling ? { contributed: account.price } : {}),
+      });
+      if (settling) {
+        // Acc đang góp → bán: tính như nút "Tất toán", phần còn lại vào tiền thu tháng này
+        const paid = Math.min(Math.max(account.contributed, 0), account.price);
+        await this.prisma.order.updateMany({
+          where: { accountId: account.id, code: `DH-${publicCode}`, status: 'PAID', paidTransactionId: null },
+          data: { settlementAmount: account.price - paid, paidAt: new Date() },
+        });
+      }
+    }
+
+    const saved = await this.prisma.account.findUniqueOrThrow({
+      where: { id: account.id },
+      select: { publicCode: true, status: true, price: true, contributed: true, buyerName: true, dueAt: true },
+    });
+    return { ...saved, dueAt: saved.status === 'RESERVED' ? saved.dueAt : null, settled: settling };
   }
 
   async remove(id: string) {

@@ -229,6 +229,31 @@ export class UpdateAccountDto {
   specs?: SpecsDto;
 }
 
+/** Bot Discord/Telegram: /sold (SOLD) và /gop (RESERVED). */
+export class BotStatusDto {
+  @IsIn(['SOLD', 'RESERVED'])
+  status!: 'SOLD' | 'RESERVED';
+
+  @IsString()
+  @Matches(/\S/, { message: 'Thiếu tên người mua' })
+  @MaxLength(80)
+  buyerName!: string;
+
+  /** Số tiền góp trước (chỉ dùng khi RESERVED). */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1_000_000_000)
+  contributed?: number;
+
+  /** Số ngày góp (chỉ dùng khi RESERVED), mặc định 30. */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  days?: number;
+}
+
 export class ListAccountsQuery {
   @IsOptional()
   @IsString()
